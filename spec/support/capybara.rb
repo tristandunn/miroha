@@ -3,19 +3,26 @@
 require "capybara"
 require "selenium-webdriver"
 
-Capybara.register_driver :selenium_chrome_headless do |app|
-  options = Selenium::WebDriver::Chrome::Options.new.tap do |arguments|
-    arguments.add_argument("--no-sandbox")
-    arguments.add_argument("--headless=new")
-    arguments.add_argument("--window-size=1280,1024")
-    arguments.add_argument("--disable-site-isolation-trials")
+Capybara.server = :puma, { Silent: true }
+Capybara.javascript_driver = :selenium_chrome_headless_pinned
+
+Capybara.register_driver :selenium_chrome_headless_pinned do |app|
+  driver = Capybara.drivers[:selenium_chrome_headless].call(app)
+  driver.options[:options].add_argument("--no-sandbox")
+  driver.options[:options].add_argument("--headless=new")
+  driver.options[:options].add_argument("--window-size=1280,1024")
+  driver.options[:options].add_argument("--disable-site-isolation-trials")
+
+  if Gem.loaded_specs["capybara"].version > Gem::Version.new("3.40.0")
+    raise "Check if the workaround in #{__FILE__} is still needed. (teamcapybara/capybara#2865)"
   end
 
-  Capybara::Selenium::Driver.new(app, browser: :chrome, options: options)
-end
+  # Chrome 158 rejects the wildcard origin Capybara 3.40.0 passes when
+  # resetting sessions.
+  driver.options[:options].browser_version = "157"
 
-Capybara.server = :puma, { Silent: true }
-Capybara.javascript_driver = :selenium_chrome_headless
+  driver
+end
 
 module Selenium
   module WebDriver
